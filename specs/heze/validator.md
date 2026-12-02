@@ -180,6 +180,11 @@ inclusion list constraints with respect to their inclusion list view at the time
 of payload construction, which comprises all valid and non-equivocating
 inclusion lists they have observed.
 
+Outside optimistic sync, an incomplete payload validation leaves the previous
+slot's payload unavailable, so local construction uses the empty branch.
+[Optimistic-sync validator restrictions](../bellatrix/optimistic-sync.md#validator-assignments)
+still apply.
+
 ```python
 def prepare_execution_payload(
     store: Store,
@@ -192,7 +197,12 @@ def prepare_execution_payload(
     execution_engine: ExecutionEngine,
 ) -> PayloadId | None:
     parent_bid = state.latest_execution_payload_bid
-    if should_build_on_full(store, head, state.slot):
+    build_on_full = should_build_on_full(store, head, state.slot)
+    # [New in Heze:EIP7805]
+    # Only override the previous slot's payload decision; older nodes follow fork choice
+    if store.blocks[head.root].slot + 1 == state.slot:
+        build_on_full = build_on_full and is_payload_inclusion_list_satisfied(store, head.root)
+    if build_on_full:
         envelope = store.payloads[head.root]
         # Make a copy of the state to avoid mutability issues
         state = state.copy()

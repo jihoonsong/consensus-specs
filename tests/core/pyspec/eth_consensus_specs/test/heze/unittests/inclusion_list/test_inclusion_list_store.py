@@ -1,3 +1,5 @@
+from collections import defaultdict
+
 from eth_consensus_specs.test.context import (
     default_activation_threshold,
     single_phase,
@@ -27,6 +29,27 @@ def expected_inclusion_lists(committee, *signed_inclusion_lists):
         for signed_list in signed_inclusion_lists
     }
     return [transactions_by_validator.get(validator_index, []) for validator_index in committee]
+
+
+@with_heze_and_later
+@spec_test
+@single_phase
+def test_repeated_committee_member_keeps_separate_positions(spec):
+    store = spec.InclusionListStore(defaultdict(dict), defaultdict(set))
+    committee = spec.InclusionListCommittee(
+        data=[spec.ValidatorIndex(i % 2) for i in range(spec.INCLUSION_LIST_COMMITTEE_SIZE)]
+    )
+    transaction = spec.Transaction(data=[1])
+    signed_list = spec.SignedInclusionList(
+        message=spec.InclusionList(
+            validator_index=committee[0], transactions=spec.Transactions(data=[transaction])
+        )
+    )
+    spec.process_inclusion_list(store, signed_list, timely=True)
+    inclusion_lists = spec.get_inclusion_lists(store, committee, spec.Slot(0), spec.Root())
+    assert inclusion_lists == [
+        [transaction] if member == committee[0] else [] for member in committee
+    ]
 
 
 def advance_to_epoch_with_known_dependent_root(spec, state, forkchoice_store):

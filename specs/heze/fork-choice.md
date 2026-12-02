@@ -49,6 +49,13 @@ validation.
 The body of this function is implementation dependent. The Engine API may be
 used to implement it with an external execution engine.
 
+An Engine API implementation combines `verify_and_notify_new_payload` and
+`is_inclusion_list_satisfied` for an envelope into one `engine_newPayloadV6`
+call. It supplies the inclusion lists selected below and the envelope's omission
+claims unchanged. A `VALID` response includes a completed inclusion verdict,
+which is recorded for the envelope's beacon block root. If validation completes
+through `engine_forkchoiceUpdatedV5`, its verdict uses the same retained inputs.
+
 #### New `is_inclusion_list_satisfied`
 
 ```python
@@ -387,12 +394,8 @@ def on_execution_payload_envelope(
 
     state = store.block_states[envelope.beacon_block_root]
 
-    # Verify the execution payload envelope
-    verify_execution_payload_envelope(state, signed_envelope, EXECUTION_ENGINE)
-
     # [New in Heze:EIP7805]
-    # Check if this payload satisfies the inclusion list constraints
-    # If not, add this payload to the store as inclusion list constraints unsatisfied
+    # Select the inclusion lists before submitting the payload to the execution engine
     slot = store.blocks[envelope.beacon_block_root].slot - 1
     dependent_root = get_shuffling_dependent_root(
         store, envelope.beacon_block_root, compute_epoch_at_slot(slot)
@@ -404,6 +407,12 @@ def on_execution_payload_envelope(
         dependent_root,
         only_timely=True,
     )
+
+    # Verify the execution payload envelope
+    verify_execution_payload_envelope(state, signed_envelope, EXECUTION_ENGINE)
+
+    # [New in Heze:EIP7805]
+    # Record inclusion satisfaction independently of payload validity
     record_payload_inclusion_list_satisfaction(
         store,
         envelope.beacon_block_root,
